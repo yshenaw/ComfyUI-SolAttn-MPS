@@ -1,0 +1,17 @@
+ComfyUI SolAttn MPS
+Copyright (c) 2026 yshenaw
+
+This project contains an Apple Silicon MPS/Metal backend and modifications by
+yshenaw. It is based on and preserves attribution to:
+
+- kijai/ComfyUI-SolAttn_triton
+  https://github.com/kijai/ComfyUI-SolAttn_triton
+- Sol-Attn: Accelerating Video Generation Inference via On-the-Fly Attention
+  Sparsification (arXiv:2607.24027)
+  https://arxiv.org/abs/2607.24027
+- NVLabs Sana Sol-Attn reference implementation
+  https://github.com/NVlabs/Sana/tree/sol-engine/techniques/sparse_backends/sol_attn
+
+The MIT license in this repository applies to the code distributed here by the
+repository maintainer. Third-party projects, model weights, papers, and linked
+reference implementations remain subject to their respective terms.
