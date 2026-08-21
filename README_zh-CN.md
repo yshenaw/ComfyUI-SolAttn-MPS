@@ -16,6 +16,31 @@
 
 Metal tiled路径支持 float16/bfloat16、head dimension 64/128。默认使用 BQ64；可在启动ComfyUI前设置 `SOL_ATTN_MPS_BQ=32`，切回BQ32进行兼容性或对照测试。
 
+## MiniMax-H3启动要求
+
+使用PyTorch SDPA启动ComfyUI：
+
+```bash
+python main.py --use-pytorch-cross-attention
+```
+
+保持checkpoint默认的BF16/混合精度。不要添加`--force-fp16`、
+`--fp16-unet`或`--fp16-text-enc`；`--bf16-vae`可以保留。SolAttn在dense
+warm-up、sigma窗口之外和kernel回退时都会使用基础attention，因此基础路径也必须稳定。
+
+在相同的864x480 / 124帧Turbo4测试中，未启用PyTorch SDPA时，video/audio
+latent均为100%非有限值；启用SDPA但强制模型/文本编码器使用FP16时也同样如此。
+启用SDPA并保持默认精度后，两种latent均为0个非有限值，完整124帧视频正常解码。
+
+最终出现的`SaveVideo: avcodec_send_frame() returned 22`可能只是NaN的下游
+症状，而不是保存节点故障。隔离测试中，有限音频和非AAC整数长度音频均可正常
+保存；只加入一个NaN样本就会复现同一AAC错误。Patch Sol-Attn节点现在会在采样
+开始前拒绝这些不安全的MiniMax-H3 MPS启动参数。
+
+建议使用PyTorch 2.13运行tiled Metal kernel。部分PyTorch 2.12构建不包含私有
+`PrefillAttention.h` shader header；此时kernel编译会记录错误并回退到必需的
+PyTorch SDPA路径。输出仍然有效，但该次运行不会获得SolAttn加速。
+
 ## 性能
 
 以下attention测试运行于M3 Ultra，配置为bfloat16 Q/K/V、56 heads、head dimension 128、`tau=1.3`，并保留8个conditioning sink blocks：

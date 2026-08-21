@@ -12,6 +12,8 @@ from functools import partial
 
 import torch
 
+import comfy.model_management
+from comfy.cli_args import args as comfy_args
 from comfy.ldm.modules.attention import (
     attention_pytorch,
     register_attention_function,
@@ -531,6 +533,34 @@ class SolAttnPatch(io.ComfyNode):
         diffusion_model = model.get_model_object("diffusion_model")
         is_h3 = hasattr(diffusion_model, "rope_freqs") and hasattr(diffusion_model, "_forward")
         is_wan = hasattr(diffusion_model, "rope_encode") and hasattr(diffusion_model, "blocks")
+        if (
+            is_h3
+            and comfy.model_management.get_torch_device().type == "mps"
+            and not comfy.model_management.pytorch_attention_enabled()
+        ):
+            raise RuntimeError(
+                "MiniMax-H3 SolAttn on Apple Silicon requires PyTorch SDPA because "
+                "dense warm-up, out-of-range steps, and kernel fallbacks use the base "
+                "attention path. Restart ComfyUI with --use-pytorch-cross-attention."
+            )
+        if is_h3 and comfy.model_management.get_torch_device().type == "mps":
+            unsafe_fp16 = [
+                flag
+                for enabled, flag in (
+                    (comfy_args.force_fp16, "--force-fp16"),
+                    (comfy_args.fp16_unet, "--fp16-unet"),
+                    (comfy_args.fp16_text_enc, "--fp16-text-enc"),
+                )
+                if enabled
+            ]
+            if unsafe_fp16:
+                raise RuntimeError(
+                    "MiniMax-H3 Turbo on Apple Silicon produced non-finite video and "
+                    "audio latents with forced FP16. Remove "
+                    + ", ".join(unsafe_fp16)
+                    + "; keep the checkpoint's default BF16/mixed precision. "
+                    "--bf16-vae may remain enabled."
+                )
 
         # H3 publishes its segment layout from the same hooks Morton uses, so the
         # conditioning sink needs them installed even when reordering is off.

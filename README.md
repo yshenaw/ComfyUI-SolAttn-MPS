@@ -18,6 +18,36 @@ Tested on:
 
 The tiled Metal path supports float16 and bfloat16 attention with head dimensions 64 and 128. BQ64 is the default; BQ32 remains available through `SOL_ATTN_MPS_BQ=32` for comparison or compatibility testing.
 
+## MiniMax-H3 launch requirements
+
+Start ComfyUI with PyTorch SDPA:
+
+```bash
+python main.py --use-pytorch-cross-attention
+```
+
+Keep the checkpoint's default BF16/mixed precision. Do not add
+`--force-fp16`, `--fp16-unet`, or `--fp16-text-enc`; `--bf16-vae` may remain
+enabled. SolAttn uses dense attention during warm-up, outside its sigma window,
+and after a kernel fallback, so the base attention path must also be stable.
+
+In a matched 864x480 / 124-frame Turbo4 test, video and audio latents were 100%
+non-finite without PyTorch SDPA. They were also 100% non-finite with SDPA when
+the model/text encoder were forced to FP16. With SDPA and default precision,
+both latents contained zero non-finite values and the complete 124-frame video
+decoded normally.
+
+An eventual `SaveVideo` error such as `avcodec_send_frame() returned 22` can be
+a downstream symptom of those NaNs, not a video-node failure. Finite and
+non-AAC-aligned audio saved successfully in a focused PyAV test, while a single
+NaN sample reproduced that exact AAC error. The Patch Sol-Attn node rejects
+these unsafe MiniMax-H3 MPS launch settings before sampling starts.
+
+PyTorch 2.13 is recommended for the tiled Metal kernel. Some PyTorch 2.12 builds
+do not ship the private `PrefillAttention.h` shader header; kernel compilation
+then logs an error and falls back to the required PyTorch SDPA path. Output
+remains valid, but that run does not receive SolAttn acceleration.
+
 ## Performance
 
 Attention measurements on an M3 Ultra, using bfloat16 Q/K/V, 56 heads, head dimension 128, `tau=1.3`, and eight exact sink blocks:
